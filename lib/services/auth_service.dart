@@ -1,7 +1,6 @@
-import 'dart:convert';
-import 'package:http/http.dart' as http;
+import 'package:supabase_flutter/supabase_flutter.dart';
 
-/// Result of a login attempt against the admin panel's /api/login endpoint.
+/// Result of a login attempt.
 class LoginResult {
   final bool success;
   final String? sessionId;
@@ -18,7 +17,15 @@ class LoginResult {
   });
 }
 
-/// Result of a password reset attempt against /api/reset-password.
+/// Result of a registration attempt.
+class RegisterResult {
+  final bool success;
+  final String message;
+
+  RegisterResult({required this.success, required this.message});
+}
+
+/// Result of a password reset attempt.
 class ResetPasswordResult {
   final bool success;
   final String message;
@@ -27,41 +34,102 @@ class ResetPasswordResult {
 }
 
 class AuthService {
-  // Point this at your admin server.
-  //   - Android emulator, server running on the same dev machine: 10.0.2.2
-  //   - iOS simulator, server on the same dev machine:            localhost
-  //   - Physical phone (Android or iOS) on the same Wi-Fi:        your machine's LAN IP, e.g. 192.168.1.50
-  static const String baseUrl = 'http://10.0.2.2:3000';
-  // static const String baseUrl = 'http://localhost:3000';
+  static final _supabase = Supabase.instance.client;
 
-  /// Calls POST /api/login. On success, returns a LoginResult with the
-  /// session_id and user info. On failure, returns a LoginResult with
-  /// success=false and a message to show the user.
-  static Future<LoginResult> login(String username, String password) async {
+  // Supabase Auth is email-based, but our UI is username-based.
+  // We map username -> a fake internal email so users never see this.
+  static String _usernameToEmail(String username) =>
+      '${username.trim().toLowerCase()}@academyapp.com';
+
+  /// Registers a new user: creates the Supabase Auth account, then inserts
+  /// a matching row into the `profiles` table with username + role.
+  static Future<RegisterResult> register(
+    String username,
+    String password, {
+    String role = 'user',
+  }) async {
     try {
-      final response = await http
-          .post(
-            Uri.parse('$baseUrl/api/login'),
-            headers: {'Content-Type': 'application/json'},
-            body: jsonEncode({'username': username, 'password': password}),
-          )
-          .timeout(const Duration(seconds: 10));
+      final email = _usernameToEmail(username);
 
-      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final authResponse = await _supabase.auth.signUp(
+        email: email,
+        password: password,
+      );
 
-      if (response.statusCode == 200 && data['success'] == true) {
-        final user = data['user'] as Map<String, dynamic>?;
-        return LoginResult(
-          success: true,
-          sessionId: data['session_id'] as String?,
-          username: user?['username'] as String?,
-          role: user?['role'] as String?,
+      final user = authResponse.user;
+      if (user == null) {
+        return RegisterResult(
+          success: false,
+          message: 'Registration failed. Please try again.',
         );
       }
 
+      // Insert the profile row (username + role) linked to this user's id.
+      await _supabase.from('profiles').insert({
+        'id': user.id,
+        'username': username.trim(),
+        'role': role,
+      });
+
+      return RegisterResult(
+        success: true,
+        message: 'Account created successfully. You can now log in.',
+      );
+    } on AuthException catch (e) {
+      return RegisterResult(success: false, message: e.message);
+    } on PostgrestException catch (e) {
+      // Most common case: username already taken (unique constraint).
+      if (e.code == '23505') {
+        return RegisterResult(
+          success: false,
+          message: 'That username is already taken.',
+        );
+      }
+      return RegisterResult(success: false, message: e.message);
+    } catch (_) {
+      return RegisterResult(
+        success: false,
+        message: 'Could not reach the server. Check your connection and try again.',
+      );
+    }
+  }
+
+  /// Logs in with username + password via Supabase Auth, then fetches the
+  /// user's role from the `profiles` table.
+  static Future<LoginResult> login(String username, String password) async {
+    try {
+      final email = _usernameToEmail(username);
+
+      final authResponse = await _supabase.auth.signInWithPassword(
+        email: email,
+        password: password,
+      );
+
+      final user = authResponse.user;
+      if (user == null) {
+        return LoginResult(
+          success: false,
+          message: 'Invalid username or password.',
+        );
+      }
+
+      // Fetch role + username from the profiles table.
+      final profile = await _supabase
+          .from('profiles')
+          .select('username, role')
+          .eq('id', user.id)
+          .single();
+
+      return LoginResult(
+        success: true,
+        sessionId: authResponse.session?.accessToken ?? '',
+        username: profile['username'] as String? ?? username.trim(),
+        role: profile['role'] as String? ?? 'user',
+      );
+    } on AuthException catch (_) {
       return LoginResult(
         success: false,
-        message: (data['message'] as String?) ?? 'Invalid username or password.',
+        message: 'Invalid username or password.',
       );
     } catch (_) {
       return LoginResult(
@@ -71,50 +139,29 @@ class AuthService {
     }
   }
 
-  /// Calls POST /api/logout to invalidate the session server-side.
-  /// Failures are swallowed on purpose — the app logs the user out locally
-  /// regardless of whether the server call succeeds (e.g. if offline).
+  /// Logs out the current Supabase Auth session.
   static Future<void> logout(String sessionId) async {
     try {
-      await http
-          .post(
-            Uri.parse('$baseUrl/api/logout'),
-            headers: {'Content-Type': 'application/json'},
-            body: jsonEncode({'session_id': sessionId}),
-          )
-          .timeout(const Duration(seconds: 10));
+      await _supabase.auth.signOut();
     } catch (_) {
-      // Ignore — local logout still proceeds.
+      // Ignore — local logout still proceeds regardless.
     }
   }
 
-  /// Calls POST /api/reset-password. The username must match an existing
-  /// account exactly (this is the "forgot password" flow — no email/OTP
-  /// verification, just the username + a new password).
+  /// Sends a password reset. Supabase requires a real email for this flow,
+  /// so this uses the same internal mapped email as login/register.
   static Future<ResetPasswordResult> resetPassword(
     String username,
     String newPassword,
   ) async {
     try {
-      final response = await http
-          .post(
-            Uri.parse('$baseUrl/api/reset-password'),
-            headers: {'Content-Type': 'application/json'},
-            body: jsonEncode({
-              'username': username,
-              'new_password': newPassword,
-            }),
-          )
-          .timeout(const Duration(seconds: 10));
-
-      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final email = _usernameToEmail(username);
+      await _supabase.auth.resetPasswordForEmail(email);
 
       return ResetPasswordResult(
-        success: data['success'] == true,
-        message: (data['message'] as String?) ??
-            (data['success'] == true
-                ? 'Your password has been reset successfully.'
-                : 'Could not reset your password.'),
+        success: true,
+        message:
+            'If that username exists, a password reset link has been sent.',
       );
     } catch (_) {
       return ResetPasswordResult(

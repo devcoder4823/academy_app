@@ -1,3 +1,4 @@
+import 'register_screen.dart';
 import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
 import 'forgot_password_screen.dart';
@@ -87,7 +88,8 @@ class _LoginScreenState extends State<LoginScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Icon(Icons.lock_outline, size: 56, color: Color(0xFF3457D5)),
+                  const Icon(Icons.lock_outline,
+                      size: 56, color: Color(0xFF3457D5)),
                   const SizedBox(height: 12),
                   const Text(
                     'Welcome back',
@@ -101,7 +103,6 @@ class _LoginScreenState extends State<LoginScreen> {
                     style: TextStyle(color: Colors.grey.shade600),
                   ),
                   const SizedBox(height: 32),
-
                   TextFormField(
                     controller: _usernameController,
                     decoration: const InputDecoration(
@@ -110,12 +111,12 @@ class _LoginScreenState extends State<LoginScreen> {
                       border: OutlineInputBorder(),
                     ),
                     textInputAction: TextInputAction.next,
-                    validator: (value) => (value == null || value.trim().isEmpty)
-                        ? 'Enter your username'
-                        : null,
+                    validator: (value) =>
+                        (value == null || value.trim().isEmpty)
+                            ? 'Enter your username'
+                            : null,
                   ),
                   const SizedBox(height: 16),
-
                   TextFormField(
                     controller: _passwordController,
                     obscureText: _obscurePassword,
@@ -124,17 +125,20 @@ class _LoginScreenState extends State<LoginScreen> {
                       prefixIcon: const Icon(Icons.lock_outline),
                       border: const OutlineInputBorder(),
                       suffixIcon: IconButton(
-                        icon: Icon(_obscurePassword ? Icons.visibility_off : Icons.visibility),
-                        onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                        icon: Icon(_obscurePassword
+                            ? Icons.visibility_off
+                            : Icons.visibility),
+                        onPressed: () => setState(
+                            () => _obscurePassword = !_obscurePassword),
                       ),
                     ),
                     textInputAction: TextInputAction.done,
                     onFieldSubmitted: (_) => _handleLogin(),
-                    validator: (value) =>
-                        (value == null || value.isEmpty) ? 'Enter your password' : null,
+                    validator: (value) => (value == null || value.isEmpty)
+                        ? 'Enter your password'
+                        : null,
                   ),
                   const SizedBox(height: 24),
-
                   SizedBox(
                     height: 48,
                     child: ElevatedButton(
@@ -163,6 +167,17 @@ class _LoginScreenState extends State<LoginScreen> {
                             );
                           },
                     child: const Text('Forgot password?'),
+                  ),
+                  TextButton(
+                    onPressed: _isLoading
+                        ? null
+                        : () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                  builder: (_) => const RegisterScreen()),
+                            );
+                          },
+                    child: const Text("Don't have an account? Register"),
                   ),
                 ],
               ),

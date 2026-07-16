@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../widgets/dashboard_scaffold.dart';
+import '../models/nav_item.dart';
 
 class UserDashboardScreen extends StatelessWidget {
   final String username;
@@ -16,7 +17,24 @@ class UserDashboardScreen extends StatelessWidget {
     return DashboardScaffold(
       title: 'User Dashboard',
       sessionId: sessionId,
+      role: 'user',
       appBarColor: const Color(0xFF3457D5),
+      navItems: [
+        NavItem(
+          title: 'Profile',
+          icon: Icons.person_outline,
+          onTap: () => ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Profile screen coming soon')),
+          ),
+        ),
+        NavItem(
+          title: 'Settings',
+          icon: Icons.settings_outlined,
+          onTap: () => ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Settings screen coming soon')),
+          ),
+        ),
+      ],
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -34,7 +52,6 @@ class UserDashboardScreen extends StatelessWidget {
                 'This is your dashboard.',
                 style: TextStyle(color: Colors.grey.shade600),
               ),
-              // Add whatever user-facing content/features belong here.
             ],
           ),
         ),
